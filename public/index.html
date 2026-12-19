@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0a14">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Photo Roulette">
+  <title>Photo Roulette — Jeu en réseau local</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+  </div>
+
+  <!-- Confetti & floating reactions overlay -->
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+  <div id="reactions-layer" aria-hidden="true"></div>
+
+  <!-- Toast notifications -->
+  <div id="toast-container" role="status" aria-live="polite"></div>
+
+  <!-- Reconnection banner -->
+  <div id="reconnect-banner" class="reconnect-banner hidden">
+    <span class="spinner-dot"></span> Reconnexion au serveur local...
+  </div>
+
+  <!-- =========================================================
+       VIEW 1: HOME
+  ========================================================== -->
+  <main id="view-home" class="view active">
+    <div class="container home-container">
+      <header class="hero">
+        <div class="hero-icon">📸</div>
+        <h1 class="hero-title">Photo <span>Roulette</span></h1>
+        <p class="hero-subtitle">Choisis tes photos, devine à qui elles appartiennent — direct sur téléphone, sans appli.</p>
+      </header>
+
+      <!-- Active LAN rooms quick-join -->
+      <section id="active-rooms-section" class="card active-rooms-card hidden">
+        <div class="card-header-inline">
+          <span class="pulse-dot"></span>
+          <h2>Partie active sur le Wi-Fi</h2>
+        </div>
+        <div id="active-rooms-list" class="active-rooms-list"></div>
+      </section>
+
+      <!-- Player Profile Card -->
+      <section class="card profile-card">
+        <label class="field-label" for="input-name">Ton pseudo</label>
+        <div class="profile-row">
+          <button id="btn-pick-avatar" type="button" class="avatar-trigger" title="Changer d'avatar" aria-label="Changer d'avatar">
+            <span id="home-avatar-preview">🦊</span>
+            <span class="avatar-edit-badge">✎</span>
+          </button>
+          <input
+            id="input-name"
+            type="text"
+            class="text-input"
+            placeholder="Ex: Lucas, Marie..."
+            maxlength="20"
+            autocomplete="nickname"
+            enterkeyhint="done"
+          >
+        </div>
+        <div id="home-avatar-drawer" class="avatar-drawer hidden">
+          <div id="home-avatar-grid" class="avatar-grid"></div>
+          <div id="home-color-grid" class="color-grid"></div>
+        </div>
+      </section>
+
+      <!-- Primary Actions -->
+      <section class="card actions-card">
+        <button id="btn-create-room" type="button" class="btn btn-primary btn-lg btn-full">
+          <span>✨ Créer une nouvelle partie</span>
+        </button>
+
+        <div class="divider"><span>ou rejoindre avec un code</span></div>
+
+        <form id="form-join" class="join-row" autocomplete="off">
+          <input
+            id="input-code"
+            type="text"
+            class="text-input code-input"
+            placeholder="CODE"
+            maxlength="4"
+            autocapitalize="characters"
+            spellcheck="false"
+            enterkeyhint="go"
+          >
+          <button id="btn-join-room" type="submit" class="btn btn-secondary">
+            Rejoindre
+          </button>
+        </form>
+
+        <button id="btn-create-tv" type="button" class="btn btn-ghost btn-full tv-btn">
+          <span>📺 Ouvrir en Mode Grand Écran (PC / TV)</span>
+        </button>
+      </section>
+
+      <!-- Local Network Address Banner -->
+      <section id="lan-info-card" class="card lan-card hidden">
+        <div class="lan-card-top">
+          <div>
+            <div class="lan-label">Adresse réseau local (même Wi-Fi)</div>
+            <div id="lan-url-text" class="lan-url"></div>
+          </div>
+          <button id="btn-home-qr" type="button" class="btn btn-sm btn-outline">QR Code</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       VIEW 2: LOBBY
+  ========================================================== -->
+  <main id="view-lobby" class="view">
+    <header class="topbar">
+      <button id="btn-leave-lobby" type="button" class="icon-btn" title="Quitter le salon" aria-label="Quitter">←</button>
+      <button id="btn-show-qr" type="button" class="room-code-pill" title="Afficher le QR Code d'invitation">
+        <span class="pill-muted">CODE</span>
+        <strong id="lobby-room-code">----</strong>
+        <span class="pill-qr-icon">⊞ QR</span>
+      </button>
+      <button id="btn-sound-lobby" type="button" class="icon-btn sound-toggle" title="Activer/couper le son" aria-label="Son">🔊</button>
+    </header>
+
+    <div class="container lobby-container">
+      <!-- TV / Big Screen Header Card (visible only in TV mode) -->
+      <section id="tv-lobby-banner" class="card tv-lobby-card hidden">
+        <div class="tv-lobby-grid">
+          <div class="tv-qr-wrap">
+            <img id="tv-qr-img" alt="QR code pour rejoindre la partie" class="qr-img">
+          </div>
+          <div class="tv-lobby-info">
+            <span class="badge-live">📺 MODE GRAND ÉCRAN</span>
+            <h2>Scannez avec vos téléphones !</h2>
+            <p class="tv-url" id="tv-join-url"></p>
+            <div class="tv-big-code">
+              <span>Code salon :</span>
+              <strong id="tv-room-code">----</strong>
+            </div>
+            <p class="tv-hint">Chaque joueur choisit les photos qu'il veut mettre en jeu depuis sa galerie.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Player Photo Picker Section (hidden in TV mode) -->
+      <section id="my-photos-section" class="card photos-card">
+        <div class="section-header">
+          <div>
+            <h2>Mes photos <span id="my-photo-count-badge" class="count-pill">0</span></h2>
+            <p class="muted-text">Choisis toutes les photos que tu veux mettre dans la roulette.</p>
+          </div>
+          <button id="btn-clear-photos" type="button" class="btn btn-danger-ghost btn-xs hidden">Tout effacer</button>
+        </div>
+
+        <label for="photo-file-input" class="upload-dropzone" id="upload-dropzone">
+          <input id="photo-file-input" type="file" accept="image/*" multiple class="sr-only">
+          <div class="upload-icon">🖼️</div>
+          <div class="upload-text">
+            <strong>Choisir des photos dans ma galerie</strong>
+            <span>Tu peux en sélectionner autant que tu veux (et en rajouter plusieurs fois)</span>
+          </div>
+        </label>
+
+        <div id="upload-progress-wrap" class="upload-progress-wrap hidden">
+          <div class="upload-progress-meta">
+            <span id="upload-progress-label">Préparation...</span>
+            <span id="upload-progress-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="upload-progress-bar" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="my-photos-grid-wrap" class="hidden">
+          <div id="my-photos-grid" class="my-photos-grid"></div>
+          <button id="btn-toggle-gallery" type="button" class="btn btn-ghost btn-sm btn-full hidden">
+            Afficher toutes mes photos
+          </button>
+        </div>
+      </section>
+
+      <!-- Players List Section -->
+      <section class="card players-card">
+        <div class="section-header">
+          <div>
+            <h2>Joueurs <span id="lobby-player-count" class="count-pill">0</span></h2>
+            <p class="muted-text">Total en jeu : <strong id="lobby-total-photos">0 photo</strong></p>
+          </div>
+          <button id="btn-invite-inline" type="button" class="btn btn-outline btn-xs">📲 Inviter</button>
+        </div>
+        <div id="lobby-players-list" class="players-list"></div>
+      </section>
+
+      <!-- Host Settings Section -->
+      <section id="host-settings-section" class="card settings-card hidden">
+        <button id="btn-toggle-settings" type="button" class="settings-toggle">
+          <span>⚙️ Réglages de la partie</span>
+          <span id="settings-summary" class="settings-summary">15 manches · 10s · Équitable</span>
+        </button>
+        <div id="settings-body" class="settings-body hidden">
+          <div class="setting-group">
+            <label>Nombre de manches</label>
+            <div class="chip-row" data-setting="rounds">
+              <button type="button" class="chip" data-value="5">5</button>
+              <button type="button" class="chip" data-value="10">10</button>
+              <button type="button" class="chip" data-value="15">15</button>
+              <button type="button" class="chip" data-value="20">20</button>
+              <button type="button" class="chip" data-value="999">Toutes</button>
+            </div>
+          </div>
+          <div class="setting-group">
+            <label>Temps pour deviner</label>
+            <div class="chip-row" data-setting="roundDurationSec">
+              <button type="button" class="chip" data-value="5">5s</button>
+              <button type="button" class="chip" data-value="8">8s</button>
+              <button type="button" class="chip" data-value="10">10s</button>
+              <button type="button" class="chip" data-value="15">15s</button>
+            </div>
+          </div>
+          <div class="setting-group">
+            <label>Tirage des photos</label>
+            <div class="chip-row" data-setting="selectionMode">
+              <button type="button" class="chip" data-value="fair">⚖️ Équitable</button>
+              <button type="button" class="chip" data-value="random">🎲 Pur hasard</button>
+            </div>
+            <p class="setting-help">Équitable fait tourner tous les joueurs à parts égales, même si quelqu'un met 80 photos.</p>
+          </div>
+          <div class="setting-group">
+            <label>Passage à la manche suivante</label>
+            <div class="chip-row" data-setting="autoAdvance">
+              <button type="button" class="chip" data-value="false">👆 Hôte clique</button>
+              <button type="button" class="chip" data-value="true">⏱️ Auto (6s)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Sticky Bottom Action Bar -->
+    <footer class="sticky-footer">
+      <div class="footer-inner">
+        <button id="btn-ready-toggle" type="button" class="btn btn-secondary btn-lg">
+          Prêt !
+        </button>
+        <button id="btn-start-game" type="button" class="btn btn-primary btn-lg hidden">
+          🎰 Lancer la partie
+        </button>
+      </div>
+    </footer>
+  </main>
+
+  <!-- =========================================================
+       VIEW 3: SUSPENSE
+  ========================================================== -->
+  <main id="view-suspense" class="view view-centered">
+    <div class="suspense-wrap">
+      <div class="round-pill" id="suspense-round-badge">MANCHE 1 / 15</div>
+      <h2 class="suspense-title">De qui vient la prochaine photo ?</h2>
+      <div class="roulette-slot">
+        <div id="roulette-avatar" class="roulette-avatar">📸</div>
+        <div id="roulette-name" class="roulette-name">Tirage en cours...</div>
+      </div>
+      <div class="suspense-dots"><span></span><span></span><span></span></div>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       VIEW 4: GUESSING
+  ========================================================== -->
+  <main id="view-guessing" class="view view-game">
+    <header class="game-topbar">
+      <div class="round-pill" id="guess-round-badge">Manche 1 / 15</div>
+      <div class="timer-pill" id="guess-timer-pill">
+        <svg class="timer-ring" viewBox="0 0 36 36">
+          <circle class="timer-ring-bg" cx="18" cy="18" r="15.5"></circle>
+          <circle id="timer-ring-fg" class="timer-ring-fg" cx="18" cy="18" r="15.5"></circle>
+        </svg>
+        <span id="guess-timer-text">10</span>
+      </div>
+      <div class="game-topbar-right">
+        <span class="votes-pill" id="guess-votes-count">0/0</span>
+        <button type="button" class="icon-btn icon-btn-sm sound-toggle" aria-label="Son">🔊</button>
+      </div>
+    </header>
+
+    <div class="timer-bar-track">
+      <div id="guess-timer-bar" class="timer-bar-fill"></div>
+    </div>
+
+    <div class="guess-layout">
+      <!-- Photo Display Stage -->
+      <div class="photo-stage" id="guess-photo-stage">
+        <img id="guess-photo-bg" class="photo-bg-blur" alt="" aria-hidden="true">
+        <img id="guess-photo-img" class="photo-main" alt="Photo mystère">
+        <button id="btn-zoom-guess" type="button" class="zoom-fab" title="Agrandir la photo" aria-label="Agrandir">🔍</button>
+        <div id="guess-photo-loader" class="photo-loader">
+          <span class="spinner-dot"></span> Chargement...
+        </div>
+      </div>
+
+      <!-- Player Vote Area -->
+      <div class="vote-panel">
+        <div id="vote-prompt" class="vote-prompt">À qui appartient cette photo ?</div>
+        <div id="vote-grid" class="vote-grid"></div>
+        <div id="tv-vote-status" class="tv-vote-status hidden"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       VIEW 5: REVEAL
+  ========================================================== -->
+  <main id="view-reveal" class="view">
+    <header class="game-topbar">
+      <div class="round-pill" id="reveal-round-badge">Manche 1 / 15</div>
+      <div class="topbar-title-mini">Révélation</div>
+      <button type="button" class="icon-btn icon-btn-sm sound-toggle" aria-label="Son">🔊</button>
+    </header>
+
+    <div class="container reveal-container">
+      <!-- Personalized Verdict Banner -->
+      <div id="reveal-verdict" class="verdict-banner">
+        <div id="reveal-verdict-title" class="verdict-title">BIEN JOUÉ !</div>
+        <div id="reveal-verdict-sub" class="verdict-sub">+850 points</div>
+      </div>
+
+      <!-- Photo + True Owner -->
+      <section class="card reveal-photo-card">
+        <div class="reveal-stage" id="reveal-photo-stage">
+          <img id="reveal-photo-bg" class="photo-bg-blur" alt="" aria-hidden="true">
+          <img id="reveal-photo-img" class="photo-main" alt="Photo révélée">
+          <button id="btn-zoom-reveal" type="button" class="zoom-fab" title="Agrandir" aria-label="Agrandir">🔍</button>
+        </div>
+        <div class="owner-reveal-bar">
+          <span class="owner-label">C'était la photo de</span>
+          <div class="owner-badge" id="reveal-owner-badge">
+            <span id="reveal-owner-avatar" class="owner-avatar">🦊</span>
+            <strong id="reveal-owner-name">Lucas</strong>
+          </div>
+        </div>
+
+        <!-- Live Reactions Bar -->
+        <div class="reactions-bar" id="reactions-bar">
+          <button type="button" class="react-btn" data-emoji="😂">😂</button>
+          <button type="button" class="react-btn" data-emoji="😱">😱</button>
+          <button type="button" class="react-btn" data-emoji="🔥">🔥</button>
+          <button type="button" class="react-btn" data-emoji="💀">💀</button>
+          <button type="button" class="react-btn" data-emoji="❤️">❤️</button>
+          <button type="button" class="react-btn" data-emoji="🫣">🫣</button>
+        </div>
+      </section>
+
+      <!-- Votes Breakdown -->
+      <section class="card reveal-votes-card">
+        <h3>Qui a voté quoi ?</h3>
+        <div id="reveal-votes-list" class="reveal-votes-list"></div>
+      </section>
+
+      <!-- Mini Live Leaderboard -->
+      <section class="card reveal-board-card">
+        <h3>Classement</h3>
+        <div id="reveal-leaderboard" class="leaderboard-list"></div>
+      </section>
+    </div>
+
+    <footer class="sticky-footer">
+      <div class="footer-inner">
+        <button id="btn-next-round" type="button" class="btn btn-primary btn-lg btn-full hidden">
+          Manche suivante →
+        </button>
+        <div id="waiting-host-next" class="waiting-host-bar hidden">
+          En attente de l'hôte pour continuer...
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <!-- =========================================================
+       VIEW 6: PODIUM
+  ========================================================== -->
+  <main id="view-podium" class="view">
+    <header class="game-topbar">
+      <div class="round-pill">FIN DE PARTIE</div>
+      <div class="topbar-title-mini">🏆 Podium</div>
+      <button type="button" class="icon-btn icon-btn-sm sound-toggle" aria-label="Son">🔊</button>
+    </header>
+
+    <div class="container podium-container">
+      <!-- Top 3 Podium -->
+      <section class="podium-stage" id="podium-top3"></section>
+
+      <!-- Full Leaderboard -->
+      <section class="card">
+        <h3>Classement complet</h3>
+        <div id="podium-leaderboard" class="leaderboard-list"></div>
+      </section>
+
+      <!-- Awards -->
+      <section id="podium-awards-section" class="card hidden">
+        <h3>Les Trophées de la soirée</h3>
+        <div id="podium-awards-grid" class="awards-grid"></div>
+      </section>
+
+      <!-- Highlight Photos -->
+      <section id="podium-highlights-section" class="card hidden">
+        <h3>Moments forts</h3>
+        <div id="podium-highlights-grid" class="highlights-grid"></div>
+      </section>
+    </div>
+
+    <footer class="sticky-footer">
+      <div class="footer-inner" id="podium-host-actions">
+        <button id="btn-play-again" type="button" class="btn btn-primary btn-lg hidden">
+          🎰 Rejouer (mêmes photos)
+        </button>
+        <button id="btn-back-lobby" type="button" class="btn btn-secondary btn-lg hidden">
+          📸 Changer les photos
+        </button>
+        <div id="waiting-host-podium" class="waiting-host-bar hidden">
+          En attente de l'hôte pour relancer...
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <!-- =========================================================
+       MODAL: QR CODE / INVITE
+  ========================================================== -->
+  <div id="qr-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+    <div class="modal-backdrop" data-close-modal="qr-modal"></div>
+    <div class="modal-sheet">
+      <button type="button" class="modal-close" data-close-modal="qr-modal" aria-label="Fermer">✕</button>
+      <h3 id="qr-modal-title">Rejoindre sur téléphone</h3>
+      <p class="muted-text">Scanne ce QR code avec l'appareil photo (même Wi-Fi)</p>
+      <div class="modal-qr-frame">
+        <img id="modal-qr-img" alt="QR Code d'invitation" class="qr-img">
+      </div>
+      <div id="modal-room-code-box" class="modal-code-box hidden">
+        <span>Code salon</span>
+        <strong id="modal-room-code">----</strong>
+      </div>
+      <div class="modal-url-box">
+        <code id="modal-qr-url"></code>
+        <button id="btn-copy-url" type="button" class="btn btn-sm btn-secondary">Copier</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: FULLSCREEN PHOTO LIGHTBOX
+  ========================================================== -->
+  <div id="lightbox-modal" class="lightbox hidden" role="dialog" aria-modal="true">
+    <button type="button" class="lightbox-close" id="btn-close-lightbox" aria-label="Fermer">✕</button>
+    <img id="lightbox-img" alt="Photo agrandie">
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
